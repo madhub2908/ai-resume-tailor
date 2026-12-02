@@ -1,35 +1,75 @@
 # AI Resume Tailor
 
-AI Resume Tailor is a simple full-stack web app that helps you adapt your resume to a specific job description while staying truthful.
+A small full-stack app that adapts a resume to a specific job description **without inventing experience**.
 
-## Features
+Most "AI resume" tools will happily add skills, tools or achievements the candidate never had. This project explores the opposite problem: how to use an LLM to reword and reprioritise what is already true, and make the gaps visible instead of papering over them.
 
-- Upload resume as **PDF** or **text file**, or paste resume text directly.
-- Paste a target **job description**.
-- Uses the OpenAI API to rewrite:
+## What it does
+
+- Accepts a resume as **PDF**, **text file**, or pasted text, plus a target **job description**.
+- Rewrites only two sections with an LLM:
   - Professional Summary
   - Core Capabilities
-- Guardrails in prompt to avoid fabricated experience and avoid copying the job description verbatim.
-- Highlights missing skills/requirements based on keyword analysis.
-- Provides an ATS keyword match score.
-- Clean, simple React UI.
+- Returns a short note explaining what was changed.
+- Calculates a simple **keyword match score** between the resume and the job description.
+- Lists **missing keywords and requirements**, so the candidate can see honest gaps rather than having them filled in for them.
 
-## Tech Stack
+## How it works
 
-- **Backend:** FastAPI (Python)
-- **Frontend:** React + Vite
+```
+ Resume (PDF / text) ──┐
+                        ├─► FastAPI backend ──► PDF text extraction (pypdf)
+ Job description ───────┘          │
+                                    ├─► Keyword analysis (local, no LLM)
+                                    │     • top terms in the job description
+                                    │     • match score + missing terms
+                                    │
+                                    └─► LLM rewrite (JSON output)
+                                          • summary
+                                          • core capabilities
+                                          • change notes
+                                    │
+                                    ▼
+                         React UI shows score, rewrite and gaps
+```
+
+## Design decisions
+
+- **A narrow rewrite scope.** Only the summary and capabilities are rewritten. Experience bullets are left alone, because that is where fabricated claims do the most damage.
+- **Truthfulness guardrails in the prompt.** The model is told explicitly not to invent achievements, employers, years, tools or responsibilities, and not to copy sentences from the job description.
+- **Structured output.** The model returns JSON with a fixed shape, so the response can be parsed and displayed reliably.
+- **Deterministic scoring kept out of the LLM.** The keyword score and missing-skills list come from plain Python, so they are repeatable and explainable.
+
+## Limitations
+
+- **The guardrails are prompt-only.** Nothing yet checks the output for claims that aren't in the original resume. That check is the natural next step (see roadmap).
+- **The keyword score is a simple frequency heuristic.** It doesn't understand synonyms ("AWS" and "Amazon Web Services") or how important a requirement is.
+- **The model provider is hard-coded** (OpenAI `gpt-4o-mini`).
+
+## Roadmap
+
+- [ ] **Groundedness check.** After rewriting, verify that every claim in the tailored text can be traced back to the original resume, and flag anything that can't.
+- [ ] **Evaluation set.** A small set of resume and job description pairs with known "must not appear" facts, to measure how often the model invents content.
+- [ ] Make the model provider configurable (for example Claude via the Anthropic API).
+- [ ] Synonym-aware keyword matching.
+
+## Tech stack
+
+- **Backend:** Python, FastAPI, pypdf
+- **Frontend:** React and Vite
+- **LLM:** OpenAI Chat Completions API (JSON mode)
 
 ---
 
-## Prerequisites
+## Running locally
+
+### Prerequisites
 
 - Python 3.10+
 - Node.js 18+
-- OpenAI API key
+- An OpenAI API key
 
----
-
-## 1) Run the backend
+### 1) Backend
 
 ```bash
 cd backend
@@ -38,25 +78,21 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-Create `.env` in `backend/`:
+Create `backend/.env`:
 
 ```env
 OPENAI_API_KEY=your_openai_api_key_here
 ```
 
-Start backend:
+Start the API:
 
 ```bash
 uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Backend URL: `http://localhost:8000`
+### 2) Frontend
 
----
-
-## 2) Run the frontend
-
-Open another terminal:
+In another terminal:
 
 ```bash
 cd frontend
@@ -64,35 +100,36 @@ npm install
 npm run dev
 ```
 
-Frontend URL: `http://localhost:5173`
-
-If needed, set API base URL:
+Open `http://localhost:5173`. To point the UI at a different API:
 
 ```bash
 VITE_API_BASE=http://localhost:8000 npm run dev
 ```
 
----
+## API
 
-## API endpoint
+`POST /api/tailor` (multipart form)
 
-`POST /api/tailor`
+| Field | Required | Notes |
+|---|---|---|
+| `job_description` | Yes | Plain text |
+| `resume_text` | One of these | Plain text |
+| `resume_file` | One of these | `.pdf` or `.txt` |
 
-Form fields:
-- `job_description` (required)
-- `resume_text` (optional if `resume_file` provided)
-- `resume_file` (optional `.pdf` or `.txt`)
+Response:
 
-Response includes:
-- `ats_keyword_match_score`
-- `missing_skills_and_requirements`
-- `tailored_summary`
-- `tailored_core_capabilities`
-- `tailoring_notes`
+```json
+{
+  "ats_keyword_match_score": 64,
+  "missing_skills_and_requirements": ["terraform", "kubernetes"],
+  "tailored_summary": "...",
+  "tailored_core_capabilities": ["...", "..."],
+  "tailoring_notes": "..."
+}
+```
 
----
+`GET /health` returns `{"status": "ok"}`.
 
-## Notes
+## Note
 
-- The app is designed for **rewording existing experience only**.
-- Always review generated output before using it in applications.
+This tool is designed for **rewording existing experience only**. Always review the output before using it in an application.
