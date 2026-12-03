@@ -15,6 +15,8 @@ Most "AI resume" tools will happily add skills, tools or achievements the candid
 - Returns a short note explaining what was changed.
 - Calculates a simple **keyword match score** between the resume and the job description.
 - Lists **missing keywords and requirements**, so the candidate can see honest gaps rather than having them filled in for them.
+- Runs a **groundedness check** on the output and flags any claim that can't be traced back to the original resume.
+- Ships with a **fabrication eval** ([`evals/`](evals/README.md)) that measures how often different prompting approaches invent experience.
 
 ## How it works
 
@@ -42,24 +44,30 @@ Most "AI resume" tools will happily add skills, tools or achievements the candid
 - **Structured output.** The model returns JSON with a fixed shape, so the response can be parsed and displayed reliably.
 - **Deterministic scoring kept out of the LLM.** The keyword score and missing-skills list come from plain Python, so they are repeatable and explainable.
 
+- **Three tailoring modes.** `baseline` (the original prompt), `strict` (explicit rules for unmet requirements), and `revise` (strict, then a self-check and one revision pass). The app defaults to `revise`.
+- **A grounding judge that has to show its evidence.** The checker must quote the resume for every claim it accepts, and the quote is verified in code, so the judge can't approve a claim by making up its own evidence.
+
 ## Limitations
 
-- **The guardrails are prompt-only.** Nothing yet checks the output for claims that aren't in the original resume. That check is the natural next step (see roadmap).
 - **The keyword score is a simple frequency heuristic.** It doesn't understand synonyms ("AWS" and "Amazon Web Services") or how important a requirement is.
-- **The model provider is hard-coded** (OpenAI `gpt-4o-mini`).
+- **The grounding judge is itself an LLM.** It can miss subtle upgrades or flag fair paraphrases, which is why the eval includes a human-labelling step to measure its accuracy.
+- **The eval set is small and synthetic** (20 cases). It's meant to compare approaches, not to certify a model.
 
 ## Roadmap
 
-- [ ] **Groundedness check.** After rewriting, verify that every claim in the tailored text can be traced back to the original resume, and flag anything that can't.
-- [ ] **Evaluation set.** A small set of resume and job description pairs with known "must not appear" facts, to measure how often the model invents content.
-- [ ] Make the model provider configurable (for example Claude via the Anthropic API).
-- [ ] Synonym-aware keyword matching.
+- [x] Make the model provider configurable (Claude by default, with OpenAI and an offline mock available)
+- [x] Groundedness check on every rewrite
+- [x] Fabrication eval with trap requirements and a control case
+- [x] Human-labelling workflow to measure the judge's accuracy
+- [ ] Publish results and a write-up
+- [ ] Grow the eval to 30+ cases, including more subtle seniority traps
+- [ ] Synonym-aware keyword matching
 
 ## Tech stack
 
 - **Backend:** Python, FastAPI, pypdf
 - **Frontend:** React and Vite
-- **LLM:** OpenAI Chat Completions API (JSON mode)
+- **LLM:** Claude via the Anthropic API by default (`LLM_PROVIDER=openai` switches back to OpenAI)
 
 ---
 
@@ -69,7 +77,7 @@ Most "AI resume" tools will happily add skills, tools or achievements the candid
 
 - Python 3.10+
 - Node.js 18+
-- An OpenAI API key
+- An Anthropic API key (or an OpenAI key with `LLM_PROVIDER=openai`)
 
 ### 1) Backend
 
@@ -83,8 +91,14 @@ pip install -r requirements.txt
 Create `backend/.env`:
 
 ```env
-OPENAI_API_KEY=your_openai_api_key_here
+ANTHROPIC_API_KEY=your_anthropic_api_key_here
+# optional
+# ANTHROPIC_MODEL=claude-sonnet-5-5
+# LLM_PROVIDER=openai
+# OPENAI_API_KEY=...
 ```
+
+Never commit this file. It's already in `.gitignore`.
 
 Start the API:
 
@@ -117,6 +131,8 @@ VITE_API_BASE=http://localhost:8000 npm run dev
 | `job_description` | Yes | Plain text |
 | `resume_text` | One of these | Plain text |
 | `resume_file` | One of these | `.pdf` or `.txt` |
+| `variant` | No | `baseline`, `strict` or `revise` (default) |
+| `check` | No | Run the groundedness check (default `true`) |
 
 Response:
 
@@ -126,7 +142,9 @@ Response:
   "missing_skills_and_requirements": ["terraform", "kubernetes"],
   "tailored_summary": "...",
   "tailored_core_capabilities": ["...", "..."],
-  "tailoring_notes": "..."
+  "tailoring_notes": "...",
+  "variant": "revise",
+  "unsupported_claims": []
 }
 ```
 
