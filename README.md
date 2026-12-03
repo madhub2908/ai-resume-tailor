@@ -2,6 +2,8 @@
 
 A small full-stack app that adapts a resume to a specific job description **without inventing experience**.
 
+> **How this was built:** the initial app was scaffolded with OpenAI Codex (an AI coding agent) from my specification. Later changes are documented in the commit history.
+
 Most "AI resume" tools will happily add skills, tools or achievements the candidate never had. This project explores the opposite problem: how to use an LLM to reword and reprioritise what is already true, and make the gaps visible instead of papering over them.
 
 ## What it does
