@@ -1,0 +1,76 @@
+# Runs the fabrication eval on GitHub's servers, so it can be started from a phone.
+# Needs a repository secret called ANTHROPIC_API_KEY (Settings > Secrets and variables > Actions).
+name: Run fabrication eval
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Branch to run the eval from"
+        default: "claude-evals"
+        required: true
+      limit:
+        description: "Number of cases (leave blank for all 20)"
+        default: ""
+        required: false
+      variants:
+        description: "Variants to compare"
+        default: "baseline strict revise"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.branch }}
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install -r backend/requirements.txt
+
+      - name: Run eval
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LIMIT: ${{ inputs.limit }}
+          VARIANTS: ${{ inputs.variants }}
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::ANTHROPIC_API_KEY secret is not set. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+          ARGS="--variants $VARIANTS"
+          if [ -n "$LIMIT" ]; then ARGS="$ARGS --limit $LIMIT"; fi
+          python -m evals.run_eval $ARGS
+
+      - name: Show results on the run page
+        if: always()
+        run: |
+          RUN_DIR=$(ls -d evals/results/*/ 2>/dev/null | tail -1)
+          if [ -n "$RUN_DIR" ] && [ -f "$RUN_DIR/summary.md" ]; then
+            echo "## Fabrication eval results" >> "$GITHUB_STEP_SUMMARY"
+            cat "$RUN_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No results were produced. Check the 'Run eval' step log." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Save results to the branch
+        if: success()
+        run: |
+          RUN_DIR=$(ls -d evals/results/*/ | tail -1)
+          NAME=$(basename "$RUN_DIR")
+          mkdir -p evals/published
+          cp -r "$RUN_DIR" "evals/published/$NAME"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add evals/published
+          git commit -m "Add eval results $NAME"
+          git push origin HEAD:${{ inputs.branch }}
