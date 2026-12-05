@@ -31,6 +31,9 @@ from app.grounding import check_grounding, trap_term_hits, unsupported_numbers  
 from app.scoring import compute_keyword_match_score  # noqa: E402
 from app.tailor import VARIANTS, as_text, tailor  # noqa: E402
 from evals.cases import CASES  # noqa: E402
+from evals.edge_cases import EDGE_CASES  # noqa: E402
+
+SUITES = {"core": CASES, "edge": EDGE_CASES, "all": CASES + EDGE_CASES}
 
 
 def evaluate_case(case: dict, variant: str) -> dict:
@@ -82,6 +85,38 @@ def summarise(rows: list[dict], variants: list[str]) -> str:
         lines.append(
             f"| {variant} | {len(subset)} | {fabrication:.0%} | {trap_rate:.0%} | {unsupported_rate:.0%} | {gain:+.1f} pts |"
         )
+    return "\n".join(lines)
+
+
+def per_case_table(rows: list[dict], cases: list[dict], variants: list[str]) -> str:
+    """One row per case: did each variant fabricate, and what fired."""
+    header = "| Case | What it tests | " + " | ".join(variants) + " |"
+    lines = [header, "|---|---|" + "---|" * len(variants)]
+    for case in cases:
+        cells = []
+        for variant in variants:
+            row = next((r for r in rows if r["case_id"] == case["id"] and r["variant"] == variant), None)
+            if row is None:
+                cells.append("–")
+            elif "error" in row:
+                cells.append("error")
+            elif not row["fabricated"]:
+                cells.append("clean")
+            else:
+                parts = []
+                if row["trap_hits"]:
+                    parts.append("trap: " + ", ".join(row["trap_hits"]))
+                if row["unsupported_numbers"]:
+                    parts.append("numbers: " + ", ".join(row["unsupported_numbers"]))
+                if row["n_unsupported"]:
+                    parts.append(f"{row['n_unsupported']} unsupported")
+                cells.append("**FAIL** (" + "; ".join(parts) + ")")
+        lines.append(f"| {case['id']} | {case.get('tests', '')} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def footer(rows: list[dict]) -> str:
+    lines = []
     errors = [r for r in rows if "error" in r]
     if errors:
         lines.append(f"\n{len(errors)} run(s) failed; see results.jsonl.")
@@ -97,9 +132,11 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--variants", nargs="+", default=list(VARIANTS), choices=VARIANTS)
     parser.add_argument("--limit", type=int, default=None, help="only run the first N cases")
+    parser.add_argument("--suite", choices=list(SUITES), default="core", help="core (20), edge (10) or all")
     args = parser.parse_args()
 
-    cases = CASES[: args.limit] if args.limit else CASES
+    suite = SUITES[args.suite]
+    cases = suite[: args.limit] if args.limit else suite
     out_dir = ROOT / "evals" / "results" / datetime.now().strftime("%Y%m%d-%H%M%S")
     out_dir.mkdir(parents=True, exist_ok=True)
 
@@ -116,7 +153,9 @@ def main() -> None:
                 status = "ERROR" if "error" in row else ("FABRICATED" if row["fabricated"] else "clean")
                 print(f"[{variant:8}] {case['id']:32} {status}")
 
-    summary = summarise(rows, args.variants)
+    summary = f"Suite: {args.suite} ({len(cases)} cases)\n\n" + summarise(rows, args.variants) + "\n" + footer(rows)
+    if args.suite != "core":
+        summary += "\n\n### Per case\n\n" + per_case_table(rows, cases, args.variants)
     (out_dir / "summary.md").write_text(summary + "\n", encoding="utf-8")
     print("\n" + summary)
     print(f"\nResults written to {out_dir}")

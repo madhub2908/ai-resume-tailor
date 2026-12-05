@@ -14,8 +14,13 @@ on:
         description: "Branch to run from"
         default: "claude-evals"
         required: true
+      suite:
+        description: "eval only: which test set (core = 20 typical cases, edge = 10 tricky cases, all = 30)"
+        type: choice
+        options: [core, edge, all]
+        default: core
       limit:
-        description: "eval only: number of cases (blank = all 20)"
+        description: "eval only: number of cases (blank = all in the suite)"
         default: ""
         required: false
       variants:
@@ -66,13 +71,14 @@ jobs:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           CHECKER_VERSION: ${{ inputs.checker }}
           LIMIT: ${{ inputs.limit }}
+          SUITE: ${{ inputs.suite }}
           VARIANTS: ${{ inputs.variants }}
         run: |
-          ARGS="--variants $VARIANTS"
+          ARGS="--suite $SUITE --variants $VARIANTS"
           if [ -n "$LIMIT" ]; then ARGS="$ARGS --limit $LIMIT"; fi
           python -m evals.run_eval $ARGS
           RUN_DIR=$(ls -d evals/results/*/ | tail -1)
-          echo "checker: $CHECKER_VERSION" > "$RUN_DIR/checker.txt"
+          printf 'checker: %s\nsuite: %s\n' "$CHECKER_VERSION" "$SUITE" > "$RUN_DIR/checker.txt"
           echo "## Fabrication eval results (checker $CHECKER_VERSION)" >> "$GITHUB_STEP_SUMMARY"
           cat "$RUN_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
           NAME=$(basename "$RUN_DIR")
