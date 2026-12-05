@@ -1,0 +1,2 @@
+checker: v2
+suite: edge

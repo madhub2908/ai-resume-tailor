@@ -9,6 +9,7 @@ export default function App() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
   const [result, setResult] = useState(null)
+  const [variant, setVariant] = useState('revise')
 
   const submit = async (event) => {
     event.preventDefault()
@@ -18,6 +19,7 @@ export default function App() {
     const form = new FormData()
     form.append('job_description', jobDescription)
     form.append('resume_text', resumeText)
+    form.append('variant', variant)
     if (resumeFile) {
       form.append('resume_file', resumeFile)
     }
@@ -77,6 +79,15 @@ export default function App() {
           />
         </label>
 
+        <label>
+          Mode
+          <select value={variant} onChange={(event) => setVariant(event.target.value)}>
+            <option value="revise">Strict + self-check (recommended)</option>
+            <option value="strict">Strict prompt</option>
+            <option value="baseline">Original prompt</option>
+          </select>
+        </label>
+
         <button type="submit" disabled={loading}>
           {loading ? 'Tailoring...' : 'Tailor Resume'}
         </button>
@@ -103,6 +114,22 @@ export default function App() {
                 <li key={item}>{item}</li>
               ))}
             </ul>
+          </div>
+
+          <div className="card">
+            <h2>Groundedness Check</h2>
+            {(result.unsupported_claims || []).length === 0 ? (
+              <p>Every claim was traced back to your original resume.</p>
+            ) : (
+              <>
+                <p>These claims could not be found in your original resume. Remove or fix them before using this text:</p>
+                <ul>
+                  {result.unsupported_claims.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </>
+            )}
           </div>
 
           <div className="card">
