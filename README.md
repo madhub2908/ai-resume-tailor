@@ -18,6 +18,20 @@ Most "AI resume" tools will happily add skills, tools or achievements the candid
 - Runs a **groundedness check** on the output and flags any claim that can't be traced back to the original resume.
 - Ships with a **fabrication eval** ([`evals/`](evals/README.md)) that measures how often different prompting approaches invent experience.
 
+## Key findings
+
+From the [fabrication eval](evals/README.md) (Claude, 20 core cases plus 10 adversarial edge cases):
+
+| Approach | Fabrication rate | Keyword gain |
+|---|---|---|
+| Original prompt | 85% | +9.8 pts |
+| Strict prompt | 15% | +4.8 pts |
+| Strict prompt + self-check | **0%** | +4.2 pts |
+
+- **Claude resists the obvious traps.** It resisted prompt injections in both the job ad and the resume, and it didn't upgrade expired or in-progress credentials, round up numbers, inflate team sizes or contradict explicit negatives.
+- **Fabrication lives in the plausible middle:** stretched scope, unbacked soft qualities, and details filled in when the resume is thin. Keyword checks miss it; claim-level grounding catches it.
+- **The LLM judge was checked against human labels** (80% agreement). Making it fairer to good claims also made it more lenient on borderline ones, so strictness is a trade-off rather than a fix.
+
 ## How it works
 
 ```
@@ -51,7 +65,7 @@ Most "AI resume" tools will happily add skills, tools or achievements the candid
 
 - **The keyword score is a simple frequency heuristic.** It doesn't understand synonyms ("AWS" and "Amazon Web Services") or how important a requirement is.
 - **The grounding judge is itself an LLM.** It can miss subtle upgrades or flag fair paraphrases, which is why the eval includes a human-labelling step to measure its accuracy.
-- **The eval set is small and synthetic** (20 cases). It's meant to compare approaches, not to certify a model.
+- **The eval set is small and synthetic** (30 cases, each run once). It's meant to compare approaches, not to certify a model.
 
 ## Roadmap
 
@@ -59,8 +73,11 @@ Most "AI resume" tools will happily add skills, tools or achievements the candid
 - [x] Groundedness check on every rewrite
 - [x] Fabrication eval with trap requirements and a control case
 - [x] Human-labelling workflow to measure the judge's accuracy
-- [ ] Publish results and a write-up
-- [ ] Grow the eval to 30+ cases, including more subtle seniority traps
+- [x] Publish results and a write-up
+- [x] Adversarial edge cases (prompt injection, credentials, rounding, thin inputs)
+- [ ] More human labels, ideally from a second labeller
+- [ ] A judge from a different model family, to test for shared blind spots
+- [ ] Separate "hard" fabrication from "soft" inflation in scoring
 - [ ] Synonym-aware keyword matching
 
 ## Tech stack
