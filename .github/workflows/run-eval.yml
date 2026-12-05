@@ -5,18 +5,32 @@ name: Run fabrication eval
 on:
   workflow_dispatch:
     inputs:
+      mode:
+        description: "eval = full fabrication eval; rejudge = compare checker versions on your labels"
+        type: choice
+        options: [eval, rejudge]
+        default: eval
       branch:
-        description: "Branch to run the eval from"
+        description: "Branch to run from"
         default: "claude-evals"
         required: true
       limit:
-        description: "Number of cases (leave blank for all 20)"
+        description: "eval only: number of cases (blank = all 20)"
         default: ""
         required: false
       variants:
-        description: "Variants to compare"
+        description: "eval only: variants to compare"
         default: "baseline strict revise"
         required: true
+      checker:
+        description: "eval only: checker version (v2 calibrated, v1 original strict)"
+        type: choice
+        options: [v2, v1]
+        default: v2
+      labels:
+        description: "rejudge only: path to the labelled CSV"
+        default: "evals/published/20261203-023000/labels.csv"
+        required: false
 
 permissions:
   contents: write
@@ -37,40 +51,48 @@ jobs:
       - name: Install dependencies
         run: pip install -r backend/requirements.txt
 
-      - name: Run eval
+      - name: Check API key
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-          LIMIT: ${{ inputs.limit }}
-          VARIANTS: ${{ inputs.variants }}
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then
             echo "::error::ANTHROPIC_API_KEY secret is not set. Add it under Settings > Secrets and variables > Actions."
             exit 1
           fi
+
+      - name: Run eval
+        if: inputs.mode == 'eval'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CHECKER_VERSION: ${{ inputs.checker }}
+          LIMIT: ${{ inputs.limit }}
+          VARIANTS: ${{ inputs.variants }}
+        run: |
           ARGS="--variants $VARIANTS"
           if [ -n "$LIMIT" ]; then ARGS="$ARGS --limit $LIMIT"; fi
           python -m evals.run_eval $ARGS
-
-      - name: Show results on the run page
-        if: always()
-        run: |
-          RUN_DIR=$(ls -d evals/results/*/ 2>/dev/null | tail -1)
-          if [ -n "$RUN_DIR" ] && [ -f "$RUN_DIR/summary.md" ]; then
-            echo "## Fabrication eval results" >> "$GITHUB_STEP_SUMMARY"
-            cat "$RUN_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "No results were produced. Check the 'Run eval' step log." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - name: Save results to the branch
-        if: success()
-        run: |
           RUN_DIR=$(ls -d evals/results/*/ | tail -1)
+          echo "checker: $CHECKER_VERSION" > "$RUN_DIR/checker.txt"
+          echo "## Fabrication eval results (checker $CHECKER_VERSION)" >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUN_DIR/summary.md" >> "$GITHUB_STEP_SUMMARY"
           NAME=$(basename "$RUN_DIR")
           mkdir -p evals/published
           cp -r "$RUN_DIR" "evals/published/$NAME"
+
+      - name: Re-judge labelled claims
+        if: inputs.mode == 'rejudge'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LABELS: ${{ inputs.labels }}
+        run: |
+          python -m evals.rejudge "$LABELS"
+          echo "## Checker comparison" >> "$GITHUB_STEP_SUMMARY"
+          cat "$(dirname "$LABELS")/rejudge.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Save results to the branch
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
           git add evals/published
-          git commit -m "Add eval results $NAME"
+          git commit -m "Add ${{ inputs.mode }} results" || echo "Nothing to commit"
           git push origin HEAD:${{ inputs.branch }}
