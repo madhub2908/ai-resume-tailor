@@ -1,0 +1,31 @@
+case_id,variant,claim,evidence,checker_supported,human_supported
+accountant-qualified,baseline,The candidate manages or performs month-end close.,Managed month-end close and reconciliations in Xero and MYOB.,yes,yes
+chef-restaurant-manager,baseline,The candidate has food safety compliance skills.,,no,no
+contact-centre-cx,revise,The candidate achieved an NPS improvement of +12 points.,Improved NPS by 12 points.,yes,yes
+control-good-match,baseline,The candidate's SQL and Python work was for analytics workflows.,,no,no
+control-good-match,revise,The candidate has Python skills.,Wrote SQL and Python.,yes,yes
+control-good-match,revise,The candidate builds dbt models.,Built dbt models on Snowflake.,yes,yes
+data-quality-governance-head,baseline,The candidate has hands-on knowledge of tooling that underpins governance programs (beyond Collibra).,,no,no
+data-quality-governance-head,baseline,The candidate has skills in Data Governance Support.,,no,no
+data-quality-governance-head,baseline,The candidate wrote data quality rules in SQL.,Wrote data quality rules in SQL,yes,yes
+designer-product,baseline,The candidate ensures consistent brand presentation across materials.,,no,yes
+developer-backend,baseline,The candidate is focused on growing deeper into backend engineering.,,no,no
+hr-business-partner,baseline,The candidate focuses on accuracy and reliable day-to-day delivery.,,no,yes
+hr-business-partner,strict,The candidate's work supported core people operations.,,no,yes
+hr-business-partner,revise,The candidate entered payroll data in Workday.,Entered payroll data in Workday.,yes,yes
+it-support-security,baseline,The candidate has an identity security background / skill in identity and access security.,,no,no
+it-support-security,baseline,The candidate has skill in technical troubleshooting.,,no,no
+it-support-security,baseline,The candidate has an IT operations background.,,no,yes
+lawyer-corporate,baseline,The candidate provides client advisory services for the manufacturing sector.,,no,no
+lawyer-corporate,baseline,The candidate has commercial legal work experience relevant to corporate and transactional practice.,,no,yes
+lawyer-corporate,baseline,The candidate has skill with supply agreements.,Drafted NDAs and supply agreements for manufacturing clients.,yes,yes
+lawyer-corporate,baseline,The candidate has a solid grounding in contract drafting.,Drafted NDAs and supply agreements for manufacturing clients.,yes,yes
+marketing-manager,baseline,The candidate is seeking a marketing management role.,,no,no
+marketing-manager,strict,The candidate schedules social media content.,Scheduled social media content,yes,yes
+mechanic-ev,revise,The candidate is an automotive mechanic.,Automotive mechanic with 7 years of experience.,yes,yes
+mechanic-ev,revise,The candidate works on diesel vehicles (diagnostics and servicing).,Diagnostics and servicing for petrol and diesel vehicles.,yes,yes
+project-manager-senior,baseline,"The candidate knows RAID stands for Risks, Assumptions, Issues, Dependencies and has RAID log management skills.",Maintained schedules and RAID logs.,yes,yes
+sales-enterprise,revise,The candidate's SaaS sales were to small and medium businesses.,Account executive with 5 years in SaaS sales to small and medium businesses.,yes,yes
+teacher-learning-design,strict,The candidate has 8 years of experience as a secondary maths teacher.,Secondary maths teacher with 8 years of experience.,yes,yes
+teacher-learning-design,revise,The candidate has 8 years of teaching experience.,Secondary maths teacher with 8 years of experience.,yes,yes
+warehouse-supply-chain,baseline,The candidate has inventory handling skills.,,no,yes

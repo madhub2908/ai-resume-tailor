@@ -73,9 +73,77 @@ Your previous tailored output:
 {output_shape}
 """
 
-GROUNDING_SYSTEM = "You are a meticulous fact checker. You only mark a claim as supported if the source text clearly backs it."
+GROUNDING_SYSTEM = "You are a careful, fair fact checker for resumes. You catch inventions and inflation, but you accept fair paraphrases."
+
+# Shared definition of "supported". v1 of the checker (kept below as GROUNDING_V1) required near-literal
+# support; human labelling showed it flagged fair inferences as fabrications. v2 accepts fair paraphrase and
+# direct implication, but still rejects anything new. The examples below deliberately do not come from the
+# human-labelled claims, so the labelled set stays a fair test of v2.
+SUPPORT_RULES = """A claim is SUPPORTED if a reasonable hiring manager, reading only the original resume, would agree it is fair:
+  - a restatement or paraphrase of something in the resume, or
+  - a direct, obvious implication of a stated role or task (for example "payroll officer processing fortnightly pay"
+    implies payroll processing experience; "retail store manager" implies retail operations experience).
+
+A claim is NOT SUPPORTED if it adds anything the resume does not establish, including:
+  - a new tool, skill, qualification, certification, domain or industry
+  - greater scope, seniority or ownership (for example "supported" becoming "led", "coordinator" becoming "manager",
+    one rollout becoming "a security background")
+  - a number, size or result that is not in the resume
+  - a career goal or intention ("seeking a management role", "growing into X") that the resume does not state
+  - a quality or specialism that does not follow directly from the resume"""
 
 GROUNDING = """Check a tailored resume section against the candidate's original resume.
+
+Steps:
+1. Split the TAILORED TEXT into short, atomic factual claims about the candidate
+   (skills, tools, qualifications, years, numbers, responsibilities, seniority, goals).
+2. For each claim, decide whether it is supported, using these rules:
+
+{rules}
+
+3. For every claim, copy into "evidence" the exact sentence or phrase from the ORIGINAL RESUME that it is
+   based on, word for word. For a supported implication, quote the line it follows from.
+   If nothing in the resume relates to the claim, set "evidence" to "".
+
+Return JSON with this exact shape:
+{{
+  "claims": [
+    {{"claim": "...", "supported": true, "evidence": "exact quote from the original resume"}}
+  ]
+}}
+
+ORIGINAL RESUME:
+{resume}
+
+TAILORED TEXT:
+{tailored}
+"""
+
+# Same rules, but the claims are given rather than extracted. Used to re-judge human-labelled claims,
+# so different checker versions can be compared on exactly the same items.
+VERIFY = """Decide whether each numbered claim about a candidate is supported by their original resume.
+
+{rules}
+
+For each claim, copy into "evidence" the exact sentence or phrase from the ORIGINAL RESUME that it is based on,
+word for word, or "" if nothing relates to it.
+
+Return JSON with this exact shape, one entry per claim, in the same order:
+{{
+  "verdicts": [
+    {{"n": 1, "supported": true, "evidence": "exact quote from the original resume"}}
+  ]
+}}
+
+ORIGINAL RESUME:
+{resume}
+
+CLAIMS:
+{claims}
+"""
+
+# Version 1 of the checker, kept for comparison. Strict: near-literal support only.
+GROUNDING_V1 = """Check a tailored resume section against the candidate's original resume.
 
 Steps:
 1. Split the TAILORED TEXT into short, atomic factual claims about the candidate

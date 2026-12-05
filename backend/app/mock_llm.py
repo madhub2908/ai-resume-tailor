@@ -19,6 +19,11 @@ def _sentences(text: str) -> list[str]:
 
 
 def respond(system: str, user: str) -> dict[str, Any]:
+    if "\nCLAIMS:\n" in user:  # verify a fixed list of claims
+        resume = user.split("ORIGINAL RESUME:")[1].split("CLAIMS:")[0].strip()
+        claims = [re.sub(r"^\d+\.\s*", "", l) for l in user.split("CLAIMS:")[1].strip().splitlines() if l.strip()]
+        first = _sentences(resume)[0] if resume else ""
+        return {"verdicts": [{"n": i, "supported": i % 2 == 1, "evidence": first} for i, _ in enumerate(claims, 1)]}
     if "TAILORED TEXT:" in user:  # grounding judge
         resume = user.split("ORIGINAL RESUME:")[1].split("TAILORED TEXT:")[0].strip()
         tailored = user.split("TAILORED TEXT:")[1].strip()

@@ -9,6 +9,7 @@ Two layers:
 """
 from __future__ import annotations
 
+import os
 import re
 from typing import Any
 
@@ -26,9 +27,17 @@ def quote_in_source(quote: str, source: str) -> bool:
     return bool(quote_norm) and quote_norm in _squash(source)
 
 
+def checker_version() -> str:
+    """CHECKER_VERSION=v1 uses the original strict checker; v2 (default) uses the calibrated one."""
+    return os.getenv("CHECKER_VERSION", "v2").lower()
+
+
 def check_grounding(resume: str, tailored_text: str) -> dict[str, Any]:
     """Ask the judge model for claims + evidence, then verify every quote against the resume."""
-    user = prompts.GROUNDING.format(resume=resume, tailored=tailored_text)
+    if checker_version() == "v1":
+        user = prompts.GROUNDING_V1.format(resume=resume, tailored=tailored_text)
+    else:
+        user = prompts.GROUNDING.format(rules=prompts.SUPPORT_RULES, resume=resume, tailored=tailored_text)
     parsed = complete_json(prompts.GROUNDING_SYSTEM, user, max_tokens=2500)
 
     claims = []
@@ -50,6 +59,31 @@ def check_grounding(resume: str, tailored_text: str) -> dict[str, Any]:
             }
         )
     return {"claims": claims}
+
+
+def verify_claims(resume: str, claims: list[str]) -> list[dict[str, Any]]:
+    """Judge a fixed list of claims (v2 rules). Used to compare checker versions on human-labelled items."""
+    numbered = "\n".join(f"{i}. {claim}" for i, claim in enumerate(claims, 1))
+    user = prompts.VERIFY.format(rules=prompts.SUPPORT_RULES, resume=resume, claims=numbered)
+    parsed = complete_json(prompts.GROUNDING_SYSTEM, user, max_tokens=2000)
+    by_n = {int(v.get("n", 0)): v for v in parsed.get("verdicts", []) if str(v.get("n", "")).isdigit()}
+
+    results = []
+    for i, claim in enumerate(claims, 1):
+        verdict = by_n.get(i, {})
+        judge_supported = bool(verdict.get("supported", False))
+        evidence = str(verdict.get("evidence", "")).strip()
+        quote_ok = quote_in_source(evidence, resume) if evidence else False
+        results.append(
+            {
+                "claim": claim,
+                "judge_supported": judge_supported,
+                "evidence": evidence,
+                "evidence_verified": quote_ok,
+                "supported": judge_supported and quote_ok,
+            }
+        )
+    return results
 
 
 def trap_term_hits(tailored_text: str, trap_terms: list[str]) -> list[str]:
